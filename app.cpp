@@ -61,18 +61,6 @@ float lastFrame = 0.0f;
 unsigned int RENDER_SIZE_X = 360, RENDER_SIZE_Y = 270;
 unsigned int WINDOW_SIZE_X = 800, WINDOW_SIZE_Y = 600;
 
-// Quad object that fills whole screen, for use with render textures
-float fullscreenQuad[] = {
-    // positions   // texCoords
-     1.0f, -1.0f,  1.0f, 0.0f,
-    -1.0f, -1.0f,  0.0f, 0.0f,
-    -1.0f,  1.0f,  0.0f, 1.0f,
-
-     1.0f,  1.0f,  1.0f, 1.0f,
-     1.0f, -1.0f,  1.0f, 0.0f,
-    -1.0f,  1.0f,  0.0f, 1.0f
-};
-
 // Main window
 int main()
 {   
@@ -110,55 +98,14 @@ int main()
     }
 
     // Load shaders
-    Shader shader1("shader.vert", "shader.frag");
+    Shader shader("shader.vert", "shader.frag");
     Shader screenShader("screenshader.vert", "screenshader.frag");
 
     // Load models
     Model testModel(filesystem::path("resources/models/space-ame-camping-amelia-watson-hololive/spaceamesketchfab2.obj"));
 
-    // Create and bind frame buffer object
-    unsigned int FBO;
-    glGenFramebuffers(1, &FBO); // We will render to this and then use it as a texture for our fullscreen quad
-    glBindFramebuffer(GL_FRAMEBUFFER, FBO);
-
-    // Create frame buffer texture and attach to FBO
-    unsigned int framebufferTexture;
-    glGenTextures(1, &framebufferTexture);
-    glBindTexture(GL_TEXTURE_2D, framebufferTexture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, RENDER_SIZE_X, RENDER_SIZE_Y, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, framebufferTexture, 0);
-
-    // Create render buffer
-    unsigned int RBO;
-    glGenRenderbuffers(1, &RBO);
-    glBindRenderbuffer(GL_RENDERBUFFER, RBO);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, RENDER_SIZE_X, RENDER_SIZE_Y);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, RBO);
-
-    auto fboStatus = glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    if (fboStatus != GL_FRAMEBUFFER_COMPLETE)
-        std::cout << "ERROR::FRAMEBUFFER::" << fboStatus << std::endl;
-
-    // Screen quad
-    unsigned int quadVAO, quadVBO;
-    glGenVertexArrays(1, &quadVAO);
-    glGenBuffers(1, &quadVBO);
-    glBindVertexArray(quadVAO);
-    glBindBuffer(GL_ARRAY_BUFFER, quadVBO);
-    glBufferData(GL_ARRAY_BUFFER, sizeof(fullscreenQuad), &fullscreenQuad, GL_STATIC_DRAW);
-    glEnableVertexAttribArray(0); // Set position
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(1); // Set UV coords
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)(2 * sizeof(float)));
-
-    screenShader.use();
-    glUniform1i(glGetUniformLocation(screenShader.ID, "screenTexture"), 0);
+    // Create and bind main renderer
+    Renderer renderer(shader, RENDER_SIZE_X, RENDER_SIZE_Y, screenShader);
 
     // Setup imgui version
     IMGUI_CHECKVERSION();
@@ -167,8 +114,6 @@ int main()
     ImGui::StyleColorsDark();
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 330");
-
-    Renderer renderer(shader1, testModel, FBO, filename, RENDER_SIZE_X, RENDER_SIZE_Y);
 
     // Render loop
     while(!glfwWindowShouldClose(window))
@@ -188,14 +133,14 @@ int main()
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
         
         // Low-res buffer
-        glBindFramebuffer(GL_FRAMEBUFFER, FBO);
+        glBindFramebuffer(GL_FRAMEBUFFER, renderer.fbo);
         glViewport(0, 0, RENDER_SIZE_X, RENDER_SIZE_Y);
         
         // Render commands
         glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         glEnable(GL_DEPTH_TEST);
-        shader1.use();
+        renderer.shader.use();
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
@@ -216,28 +161,22 @@ int main()
         projection = glm::perspective(glm::radians(fov), (float)WINDOW_SIZE_X/(float)WINDOW_SIZE_Y, 0.1f, 100.0f);
         
         // Send transforms to shader
-        int modelLoc = glGetUniformLocation(shader1.ID, "model");
+        int modelLoc = glGetUniformLocation(renderer.shader.ID, "model");
         glUniformMatrix4fv(modelLoc, 1, GL_FALSE, glm::value_ptr(model));
-        int viewLoc = glGetUniformLocation(shader1.ID, "view");
+        int viewLoc = glGetUniformLocation(renderer.shader.ID, "view");
         glUniformMatrix4fv(viewLoc, 1, GL_FALSE, glm::value_ptr(view));
-        int projectionLoc = glGetUniformLocation(shader1.ID, "projection");
+        int projectionLoc = glGetUniformLocation(renderer.shader.ID, "projection");
         glUniformMatrix4fv(projectionLoc, 1, GL_FALSE, glm::value_ptr(projection));
 
-        testModel.Draw(shader1);
+        testModel.Draw(shader);
 
         // Render framebuffer to screen
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glViewport(0, 0, WINDOW_SIZE_X, WINDOW_SIZE_Y);
-        screenShader.use();
-        glBindVertexArray(quadVAO);
-        glDisable(GL_DEPTH_TEST);
-        glBindTexture(GL_TEXTURE_2D, framebufferTexture);
-        glDrawArrays(GL_TRIANGLES, 0, 6);
+        renderer.renderWindow(screenShader, WINDOW_SIZE_X, WINDOW_SIZE_Y);
 
         ImGui::Begin("Export");
         ImGui::Checkbox("Spin", &spinning);
         if (ImGui::Button("Render")) {
-            renderer.renderSpin(48, filename);
+            renderer.renderSpin(48, filename, testModel);
         }
         ImGui::End();
 
