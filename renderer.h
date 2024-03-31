@@ -9,12 +9,10 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
-#include <OpenImageIO/imageio.h>
-#include <OpenImageIO/imagebuf.h>
-#include <OpenImageIO/strutil.h>
-
 #include "shader.h"
 #include "model.h"
+
+#include <stb_image_write.h>
 
 #include <string>
 #include <vector>
@@ -77,20 +75,26 @@ public:
     }
 
     void writeFrame(const std::string& filename) {
+        // Print filename to console
+        std::cout << "Writing frame: " << filename.c_str() << std::endl;
+
         // Create array to hold pixel data
-        unsigned char pixels[RENDER_SIZE_X*RENDER_SIZE_Y*4]; // 4 channels for RGBA
-        
+        unsigned char* pixels = new unsigned char[RENDER_SIZE_X*RENDER_SIZE_Y*4]; // 4 channels for RGBA
+
         // Bind FBO and read to array
         glBindFramebuffer(GL_FRAMEBUFFER, FBO);
         glReadPixels(0, 0, RENDER_SIZE_X, RENDER_SIZE_Y, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-    
+
         // Calculate scanline size
         int scanlinesize = RENDER_SIZE_X*4*sizeof(char);
 
-        // Write to file using OIIO
-        OIIO::ImageSpec spec(RENDER_SIZE_X, RENDER_SIZE_Y, 4, OIIO::TypeDesc::UINT8);
-        OIIO::ImageBuf buf(spec, (char *)pixels+(RENDER_SIZE_Y -1)*scanlinesize, OIIO::AutoStride, -scanlinesize, OIIO::AutoStride);
-        buf.write(filename);
+        // Write to file using stb_image_write and check for errors
+        stbi_flip_vertically_on_write(true);
+        int result = stbi_write_png(filename.c_str(), RENDER_SIZE_X, RENDER_SIZE_Y, 4, pixels, scanlinesize);
+        if (!result) {
+            std::cerr << "Error: Failed to write frame to " << filename.c_str() << std::endl;
+        }
+        delete[] pixels;
     }
 };
 

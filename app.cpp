@@ -10,10 +10,6 @@
 #include <imgui/imgui_impl_glfw.h>
 #include <imgui/imgui_impl_opengl3.h>
 
-#include <OpenImageIO/imageio.h>
-#include <OpenImageIO/imagebuf.h>
-#include <OpenImageIO/strutil.h>
-
 #include "shader.h"
 #include "model.h"
 #include "mesh.h"
@@ -21,12 +17,15 @@
 
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
 
 #include <string>
 #include <vector>
 #include <iostream>
 #include <sstream>
 #include <iomanip>
+#include <filesystem>
 
 // Window + Controls
 void framebuffer_size_callback(GLFWwindow* window, int width, int height);
@@ -110,11 +109,11 @@ int main()
     }
 
     // Load shaders
-    Shader shader1("shader.vert", "shader.frag");
-    Shader screenShader("screenshader.vert", "screenshader.frag");
+    Shader shader1("assets/shaders/shader.vert", "assets/shaders/shader.frag");
+    Shader screenShader("assets/shaders/screenshader.vert", "assets/shaders/screenshader.frag");
 
     // Load models
-    Model testModel(filesystem::path("resources/models/space-ame-camping-amelia-watson-hololive/spaceamesketchfab2.obj"));
+    Model testModel(filesystem::path("assets/models/mario-kart/F2_Item_Kart_Mario_S.dae"));
 
     // Create and bind frame buffer object
     unsigned int FBO;
@@ -335,49 +334,3 @@ void mouse_callback(GLFWwindow* window, double xpos, double ypos)
     direction.z = sin(glm::radians(yaw)) * cos(glm::radians(pitch));
     cameraFront = glm::normalize(direction);
 }
-
-void writeFrame(GLuint FBO, const std::string& filename) {
-    // Create array to hold pixel data
-    unsigned char pixels[RENDER_SIZE_X*RENDER_SIZE_Y*4]; // 4 channels for RGBA
-    
-    // Bind FBO and read to array
-    glBindFramebuffer(GL_FRAMEBUFFER, FBO);
-    glReadPixels(0, 0, RENDER_SIZE_X, RENDER_SIZE_Y, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
- 
-    // Calculate scanline size
-    int scanlinesize = RENDER_SIZE_X*4*sizeof(char);
-
-    // Write to file using OIIO
-    OIIO::ImageSpec spec(RENDER_SIZE_X, RENDER_SIZE_Y, 4, OIIO::TypeDesc::UINT8);
-    OIIO::ImageBuf buf(spec, (char *)pixels+(RENDER_SIZE_Y -1)*scanlinesize, OIIO::AutoStride, -scanlinesize, OIIO::AutoStride);
-    buf.write(filename);
-}
-
-// void writeAnimation(GLuint FBO, const std::string& filename) {
-//     const char *filename = "foo.tif";
-//     // int nsubimages;     // assume this is set
-//     // OIIO::ImageSpec specs[];  // assume these are set for each subimage
-//     // unsigned char *pixels[]; // assume a buffer for each subimage
-
-//     // Create the ImageOutput
-//     auto out = OIIO::ImageOutput::create (filename);
-
-//     // Be sure we can support subimages
-//     if (nsubimages > 1 &&  (! out->supports("multiimage") ||
-//                         ! out->supports("appendsubimage"))) {
-//         std::cerr << "Does not support appending of subimages\n";
-//         return;
-//     }
-
-//     // Use Create mode for the first level.
-//     OIIO::ImageOutput::OpenMode appendmode = OIIO::ImageOutput::Create;
-
-//     // Write the individual subimages
-//     for (int s = 0;  s < nsubimages;  ++s) {
-//         out->open (filename, specs[s], appendmode);
-//         out->write_image (OIIO::TypeDesc::UINT8, pixels[s]);
-//         // Use AppendSubimage mode for subsequent levels
-//         appendmode = OIIO::ImageOutput::AppendSubimage;
-//     }
-//     out->close ();
-// }

@@ -1,7 +1,13 @@
+# Build system
 *.DS_Store
+*.kdev4
+.kdev4
 .vscode
-resources
-app*
+
+# Build output
+build
+*.out
+
+# User config
 *.ini
-*.png
-*.gif
+*.kate-swp
